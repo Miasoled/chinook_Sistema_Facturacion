@@ -1,0 +1,12 @@
+node_modules/
+npm-debug.log*
+coverage/
+dist/
+.npm/
+
+# Credenciales locales: copiar .env.example a .env
+.env
+
+.vscode/
+.idea/
+*.log

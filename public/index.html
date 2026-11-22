@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chinook | Sistema de Facturación</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+    <script src="/invoice.js" defer></script>
+    <script src="/invoice-create.js" defer></script>
+    <script src="/verificacion-acid.js" defer></script>
+    <script src="/auditoria.js" defer></script>
+    <script src="/pagos-estado.js" defer></script>
+    <script src="/arquitectura-solid.js" defer></script>
+  </head>
+  <body>
+    <div class="app-container">
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="brand-icon">♪</div>
+          <div>
+            <h2>Chinook</h2>
+            <p>Facturación musical</p>
+          </div>
+        </div>
+
+        <nav class="navigation" aria-label="Menú principal">
+          <button class="nav-item active" data-section="inicio">
+            <span>▦</span> Panel principal
+          </button>
+
+          <button class="nav-item" data-section="clientes">
+            <span>♙</span> Clientes
+          </button>
+
+          <button class="nav-item" data-section="catalogo">
+            <span>♫</span> Catálogo musical
+          </button>
+
+          <button class="nav-item" data-section="laboratorio">
+            <span>⚙</span> Arquitectura y ACID
+          </button>
+
+          <button class="nav-item" data-section="facturas">
+            <span>▤</span> Facturación
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <p>Proyecto académico</p>
+          <small>Node.js + PostgreSQL</small>
+        </div>
+      </aside>
+
+      <div class="main-wrapper">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">Sistema administrativo</p>
+            <h1 id="titulo-pagina">Panel principal</h1>
+          </div>
+
+          <div class="connection-badge">
+            <span class="status-dot"></span>
+            <span id="estado-conexion">Comprobando...</span>
+          </div>
+        </header>
+
+        <main class="main-content">
+          <section id="inicio" class="section active">
+            <div class="welcome">
+              <div>
+                <p class="eyebrow">Panel de control</p>
+                <h2>Sistema de Facturación Chinook</h2>
+                <p>
+                  Consulta clientes, explora el catálogo y gestiona facturas
+                  desde una sola vista conectada a PostgreSQL.
+                </p>
+              </div>
+              <div class="welcome-icon">♫</div>
+            </div>
+
+            <div class="stats-grid">
+              <article class="stat-card">
+                <p>Clientes registrados</p>
+                <h3 id="total-clientes">--</h3>
+                <span>Registros disponibles</span>
+              </article>
+
+              <article class="stat-card">
+                <p>Pistas en el catálogo</p>
+                <h3 id="total-canciones">--</h3>
+                <span>Consulta y búsqueda musical</span>
+              </article>
+
+              <article class="stat-card">
+                <p>Facturas registradas</p>
+                <h3 id="total-facturas">--</h3>
+                <span>Gestión transaccional</span>
+              </article>
+            </div>
+
+          </section>
+
+          <section id="clientes" class="section">
+            <div class="section-heading">
+              <div>
+                <h2>Gestión de clientes</h2>
+                <p>Información recuperada desde PostgreSQL.</p>
+              </div>
+
+              <button id="btn-actualizar" class="btn-primary">
+                Actualizar datos
+              </button>
+            </div>
+
+            <div class="panel">
+              <div class="table-toolbar">
+                <div>
+                  <h3>Clientes registrados</h3>
+                  <p id="conteo-clientes">Cargando información...</p>
+                </div>
+
+                <input
+                  type="search"
+                  id="buscar-cliente"
+                  placeholder="Buscar cliente..."
+                  aria-label="Buscar cliente"
+                />
+              </div>
+
+              <output
+                id="mensaje-clientes"
+                class="feedback"
+                aria-live="polite"
+              ></output>
+
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Nombre</th>
+                      <th>Correo electrónico</th>
+                      <th>País</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tabla-clientes">
+                    <tr>
+                      <td colspan="4">Cargando clientes...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <section id="catalogo" class="section">
+            <div class="panel empty-state">
+              <div class="empty-icon">♫</div>
+              <h2>Catálogo musical</h2>
+              <p>
+                Explora las pistas, sus compositores, duración y precio.
+              </p>
+            </div>
+          </section>
+
+          <section id="facturas" class="section">
+            <div class="section-heading">
+              <div>
+                <h2>Facturación</h2>
+                <p>
+                  Crea, consulta y administra facturas de clientes.
+                </p>
+              </div>
+
+              <div class="facturacion-acciones">
+                <button
+                  id="btn-actualizar-facturas"
+                  class="btn-secondary"
+                  type="button"
+                >
+                  Actualizar
+                </button>
+                <button id="btn-nueva-factura" class="btn-primary" type="button">
+                  Nueva factura
+                </button>
+              </div>
+            </div>
+
+            <div class="panel invoice-list-panel">
+              <div class="table-toolbar">
+                <div>
+                  <h3>Historial de facturas</h3>
+                  <p id="conteo-facturas">Cargando información...</p>
+                </div>
+              </div>
+
+              <output
+                id="mensaje-facturas"
+                class="feedback"
+                aria-live="polite"
+              ></output>
+
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>N.º factura</th>
+                      <th>Cliente</th>
+                      <th>Fecha</th>
+                      <th>País</th>
+                      <th>Detalles</th>
+                      <th>Total</th>
+                      <th>Estado</th>
+                      <th>Acciones</th>
+                    </tr>
+                  </thead>
+
+                  <tbody id="tabla-facturas">
+                    <tr>
+                      <td colspan="8">Cargando facturas...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="pagination">
+                <button
+                  id="facturas-anterior"
+                  class="btn-secondary"
+                  type="button"
+                >
+                  Anterior
+                </button>
+
+                <span id="facturas-pagina"> Página 1 </span>
+
+                <button
+                  id="facturas-siguiente"
+                  class="btn-secondary"
+                  type="button"
+                >
+                  Siguiente
+                </button>
+              </div>
+            </div>
+
+            <dialog id="panel-detalle-factura" class="invoice-detail" aria-labelledby="detalle-titulo">
+              <div class="section-heading">
+                <div>
+                  <h2 id="detalle-titulo">Detalle de factura</h2>
+
+                  <p id="detalle-cliente"></p>
+                  <p id="detalle-fecha"></p>
+                  <p id="detalle-pago"></p>
+                </div>
+
+                <div class="acid-acciones">
+                  <button id="btn-simular-cobro" class="btn-primary" type="button">
+                    Cobrar factura
+                  </button>
+                  <button id="btn-cerrar-detalle" class="btn-secondary" type="button">
+                    Cerrar detalle
+                  </button>
+                </div>
+              </div>
+
+              <output
+                id="mensaje-detalle"
+                class="feedback"
+                aria-live="polite"
+              ></output>
+
+              <div class="table-container">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>ID canción</th>
+                      <th>Canción</th>
+                      <th>Precio unitario</th>
+                      <th>Cantidad</th>
+                      <th>Subtotal</th>
+                    </tr>
+                  </thead>
+
+                  <tbody id="tabla-detalle-factura"></tbody>
+                </table>
+              </div>
+
+              <div class="invoice-total">
+                <span>Total de factura</span>
+                <strong id="detalle-total">$0.00</strong>
+              </div>
+            </dialog>
+          </section>
+          <section id="laboratorio" class="section">
+            <div class="section-heading"><div><h2>Arquitectura y ACID</h2><p>Evidencia obtenida del mismo código que atiende la facturación: auditoría del Proxy y los observadores, estado del canal de pagos, principios SOLID y verificaciones ACID sobre los servicios reales.</p></div></div>
+            <div id="panel-pruebas" class="laboratory-panels"></div>
+          </section>
+        </main>
+      </div>
+    </div>
+  </body>
+</html>
+
+
+

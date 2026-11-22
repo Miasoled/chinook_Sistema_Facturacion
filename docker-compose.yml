@@ -1,0 +1,83 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: chinook_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: chinook
+    ports:
+      - "5433:5432"
+    volumes:
+      - chinook_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U chinook_user -d chinook
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+      PGADMIN_LISTEN_PORT: 5051
+    ports:
+      - "127.0.0.1:5051:5051"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  database-init:
+    image: postgres:16
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGUSER: chinook_user
+      PGDATABASE: chinook
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_USER: chinook_user
+      POSTGRES_DB: chinook
+    volumes:
+      - ./database:/init:ro
+    entrypoint: ["/bin/sh", "/init/initialize.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  external-service:
+    build: ./external-service
+    restart: unless-stopped
+    environment:
+      PORT: 3001
+    expose:
+      - "3001"
+
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: chinook
+      DB_USER: chinook_user
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      PAYMENT_SERVICE_URL: http://external-service:3001
+      ENABLE_VERIFICATIONS: "true"
+    depends_on:
+      database-init:
+        condition: service_completed_successfully
+      external-service:
+        condition: service_started
+
+volumes:
+  chinook_data:
+  pgadmin_data:
