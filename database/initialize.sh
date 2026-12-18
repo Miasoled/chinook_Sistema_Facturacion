@@ -41,3 +41,9 @@ psql --host=postgres --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --no-pa
 
 echo "Correcting customer names with special characters."
 psql --host=postgres --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --no-password --set=ON_ERROR_STOP=1 --file=/init/004_customer_names.sql
+
+echo "Applying application users table."
+psql --host=postgres --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --no-password --set=ON_ERROR_STOP=1 --file=/init/005_auth_users.sql
+
+echo "Applying external identity and token revocation tables."
+psql --host=postgres --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --no-password --set=ON_ERROR_STOP=1 --file=/init/006_oauth_identities.sql

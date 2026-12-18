@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -12,9 +12,45 @@
     <script src="/auditoria.js" defer></script>
     <script src="/pagos-estado.js" defer></script>
     <script src="/arquitectura-solid.js" defer></script>
+    <script src="/error-lab-workflows.js" defer></script>
+    <script src="/error-lab.js" defer></script>
   </head>
   <body>
-    <div class="app-container">
+    <dialog id="acceso" class="login-dialog" aria-labelledby="titulo-acceso">
+      <div class="login-layout">
+        <div class="login-brand">
+          <span class="login-mark" aria-hidden="true">♪</span>
+          <div><p class="login-name">Chinook</p><p class="login-product">Billing System</p></div>
+        </div>
+        <form id="form-acceso" class="login-form" method="post" action="/api/auth/login">
+          <div class="login-heading">
+            <h2 id="titulo-acceso">Sign in</h2>
+            <p>Use your account to access the billing system.</p>
+          </div>
+          <div class="login-field">
+            <label for="login-username">Username</label>
+            <input id="login-username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="2" maxlength="40" required autofocus />
+          </div>
+          <div class="login-field">
+            <label for="login-password">Password</label>
+            <div class="login-password">
+              <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="128" required />
+              <button class="login-toggle" type="button" aria-controls="login-password" data-login-toggle>Show</button>
+            </div>
+          </div>
+          <p id="mensaje-acceso" class="login-message" role="status"></p>
+          <button class="btn-primary login-submit" type="submit">Sign in <span aria-hidden="true">→</span></button>
+          <div class="login-divider"><span>or continue with</span></div>
+          <div class="login-providers" aria-label="External identity providers">
+            <button type="button" class="login-provider" data-provider="google" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M21.6 12.23c0-.72-.06-1.42-.18-2.1H12v3.97h5.38a4.6 4.6 0 0 1-2 3.02v2.46h3.24c1.9-1.75 2.98-4.33 2.98-7.35Z"/><path fill="#34A853" d="M12 22c2.7 0 4.97-.9 6.62-2.42l-3.24-2.46c-.9.6-2.05.96-3.38.96-2.6 0-4.8-1.76-5.6-4.12H3.05v2.54A10 10 0 0 0 12 22Z"/><path fill="#FBBC05" d="M6.4 13.96a6 6 0 0 1 0-3.92V7.5H3.05a10 10 0 0 0 0 9l3.35-2.54Z"/><path fill="#EA4335" d="M12 5.92c1.47 0 2.78.5 3.82 1.52l2.86-2.86C16.96 2.97 14.7 2 12 2a10 10 0 0 0-8.95 5.5L6.4 10c.8-2.36 3-4.08 5.6-4.08Z"/></svg>Google</button>
+            <button type="button" class="login-provider" data-provider="github" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .9a11.1 11.1 0 0 0-3.51 21.63c.55.1.76-.24.76-.53v-2.08c-3.1.68-3.76-1.31-3.76-1.31-.5-1.3-1.24-1.64-1.24-1.64-1.02-.7.08-.69.08-.69 1.13.08 1.73 1.16 1.73 1.16 1 .1.76 2.24 3.15 1.62.1-.73.4-1.24.72-1.52-2.48-.28-5.1-1.24-5.1-5.52 0-1.22.44-2.22 1.16-3-.12-.28-.5-1.42.11-2.96 0 0 .95-.3 3.05 1.15a10.6 10.6 0 0 1 5.55 0c2.1-1.44 3.04-1.15 3.04-1.15.61 1.54.23 2.68.12 2.96.72.78 1.15 1.78 1.15 3 0 4.3-2.63 5.23-5.13 5.5.4.35.77 1.03.77 2.08V22c0 .3.2.64.77.53A11.1 11.1 0 0 0 12 .9Z"/></svg>GitHub</button>
+            <button type="button" class="login-provider" data-provider="auth0" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#EB5424" d="M12 1.7 2.8 5.1l1.4 11.2L12 22.3l7.8-6 1.4-11.2L12 1.7Zm0 4.1 4.8 1.8-.8 6.3-4 3.1-4-3.1-.8-6.3L12 5.8Z"/></svg>Auth0</button>
+          </div>
+          <p id="oauth-message" class="login-provider-status" role="status"></p>
+        </form>
+      </div>
+    </dialog>
+    <div class="app-container" id="app-panel" hidden>
       <aside class="sidebar">
         <div class="brand">
           <div class="brand-icon">♪</div>
@@ -37,8 +73,11 @@
             <span>♫</span> Catálogo musical
           </button>
 
-          <button class="nav-item" data-section="laboratorio">
+          <button class="nav-item" data-section="laboratorio" data-admin hidden>
             <span>⚙</span> Arquitectura y ACID
+          </button>
+          <button type="button" class="nav-item" data-section="gestion-errores" data-error-lab hidden>
+            <span>⚠</span> Gestión de errores
           </button>
 
           <button class="nav-item" data-section="facturas">
@@ -47,8 +86,19 @@
         </nav>
 
         <div class="sidebar-footer">
-          <p>Proyecto académico</p>
-          <small>Node.js + PostgreSQL</small>
+          <div class="sidebar-account">
+            <div class="sidebar-profile">
+              <span class="sidebar-avatar" id="inicial-sesion" aria-hidden="true"></span>
+              <img class="sidebar-photo" id="foto-sesion" alt="" hidden />
+              <div class="sidebar-identity">
+                <p id="identidad-sesion"></p>
+                <p class="sidebar-role" id="rol-sesion"></p>
+              </div>
+            </div>
+            <button id="cerrar-sesion" type="button" class="sidebar-logout">
+              Cerrar sesión <span aria-hidden="true">↗</span>
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -98,6 +148,29 @@
                 <span>Gestión transaccional</span>
               </article>
             </div>
+
+            <section class="panel security-panel" aria-labelledby="security-heading">
+              <div class="section-heading">
+                <div><h2 id="security-heading">Authentication and Security</h2><p>Verified details for the current session.</p></div>
+              </div>
+              <dl class="security-details" id="security-details"><div><dt>Status</dt><dd>Checking session…</dd></div></dl>
+              <div class="security-token-preview" id="security-token-preview" hidden>
+                <h3>Verified JWT claims</h3>
+                <div class="security-claims"><pre id="security-header"></pre><pre id="security-payload"></pre></div>
+                <p id="security-signature"></p>
+              </div>
+              <div class="security-tests">
+                <h3>Security test panel</h3>
+                <div class="security-test-actions">
+                  <button type="button" class="btn-secondary" data-security-test="profile">Current profile</button>
+                  <button type="button" class="btn-secondary" data-security-test="invoices">Protected invoices</button>
+                  <button type="button" class="btn-secondary" data-security-test="audit">Protected audit</button>
+                  <button type="button" class="btn-secondary" data-security-test="anonymous">Missing authentication</button>
+                  <button type="button" class="btn-secondary" data-security-test="invalid">Invalid authentication</button>
+                </div>
+                <div id="security-test-results" aria-live="polite"></div>
+              </div>
+            </section>
 
           </section>
 
@@ -181,7 +254,7 @@
                 >
                   Actualizar
                 </button>
-                <button id="btn-nueva-factura" class="btn-primary" type="button">
+                <button id="btn-nueva-factura" class="btn-primary" type="button" data-admin hidden>
                   Nueva factura
                 </button>
               </div>
@@ -293,9 +366,55 @@
               </div>
             </dialog>
           </section>
-          <section id="laboratorio" class="section">
+          <section id="laboratorio" class="section" data-admin hidden>
             <div class="section-heading"><div><h2>Arquitectura y ACID</h2><p>Evidencia obtenida del mismo código que atiende la facturación: auditoría del Proxy y los observadores, estado del canal de pagos, principios SOLID y verificaciones ACID sobre los servicios reales.</p></div></div>
             <div id="panel-pruebas" class="laboratory-panels"></div>
+          </section>
+          <section id="gestion-errores" class="section" data-error-lab hidden>
+            <div class="section-heading">
+              <div><h2>Gestión de errores y resiliencia</h2><p data-lab-summary aria-live="polite"></p></div>
+            </div>
+            <p data-lab-feedback role="status"></p>
+            <div class="error-lab-panel">
+              <h3>Estado de dependencias</h3>
+              <button type="button" class="btn-secondary" data-lab-dependencies>Comprobar disponibilidad</button>
+              <pre class="error-lab-output" data-lab-dependency-result></pre>
+            </div>
+            <h3>Errores HTTP</h3>
+            <div class="error-lab-grid" data-lab-http></div>
+            <form method="post" action="/api/auth/login" class="error-lab-form" data-reader-form hidden>
+              <label>Usuario consultor <input name="username" autocomplete="username" required></label>
+              <label>Contraseña <input name="password" type="password" autocomplete="current-password" required></label>
+              <button type="submit" class="btn-primary">Comprobar 403</button>
+            </form>
+            <h3>Persistencia y transacciones</h3>
+            <div class="error-lab-grid" data-lab-db></div>
+            <details class="error-lab-panel">
+              <summary>Procedimiento externo para BD-04</summary>
+              <p>En localhost:3003, registre la línea base. Ejecute el bloque en PowerShell desde el repositorio y vuelva al navegador para registrar el 503. Pulse Entrar en PowerShell para restaurar PostgreSQL. Espere que la base esté saludable y registre la última comprobación.</p>
+              <pre class="error-lab-output">$demo = @('compose','-p','chinook-persistencia67','-f','docker-compose.yml','-f','docker-compose.persistence.yml')
+try {
+  docker @demo stop -t 5 postgres
+  Read-Host 'Registre el 503 en el navegador y pulse Entrar'
+} finally {
+  docker @demo start postgres
+}</pre>
+            </details>
+            <div class="error-lab-panel">
+              <h3>Registros técnicos</h3>
+              <form method="get" action="/api/registros-tecnicos" class="error-lab-form" data-log-form>
+                <label>Request ID <input name="requestId" maxlength="36"></label>
+                <label>Nivel <select name="level"><option value="">Todos</option><option>debug</option><option>info</option><option>warn</option><option>error</option><option>fatal</option></select></label>
+                <label>HTTP <input name="status" type="number" min="100" max="599"></label>
+                <label>Evento <input name="event" placeholder="http.request.error"></label>
+                <button type="submit" class="btn-secondary">Consultar registros</button>
+              </form>
+              <div class="error-lab-table">
+                <table><thead><tr><th>Fecha UTC</th><th>Nivel</th><th>Evento</th><th>Operación</th><th>HTTP</th><th>Código</th><th>Excepción</th><th>SQLSTATE</th><th>Request ID</th><th>Transacción</th><th>ms</th></tr></thead>
+                  <tbody data-log-rows></tbody>
+                </table>
+              </div>
+            </div>
           </section>
         </main>
       </div>

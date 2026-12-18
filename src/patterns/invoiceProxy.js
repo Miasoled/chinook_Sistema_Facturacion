@@ -1,8 +1,6 @@
 const { requireContract } = require("../domain/contracts");
-const { UnauthorizedError } = require("../domain/errors");
+const { DomainError, INTERNAL_ERROR_MESSAGE, UnauthorizedError } = require("../domain/errors");
 const { INVOICE_EVENTS } = require("./invoiceObserver");
-
-const USER_PATTERN = /^[\p{L}\p{N} ._-]{2,40}$/u;
 
 // Proxy: única puerta de entrada a las operaciones que modifican facturas.
 //  Cliente        → InvoiceController (HTTP)
@@ -18,27 +16,24 @@ class InvoiceProxy {
     this.events = requireContract("InvoiceProxy", "InvoiceEvents", events);
   }
 
-  // Validación de acceso: toda operación de escritura debe identificar a su usuario.
-  authorize(operation, invoiceId, actor) {
-    const usuario = String(actor?.usuario ?? "").trim();
-    if (!USER_PATTERN.test(usuario)) {
-      const ip = actor?.ip || "desconocida";
-      this.events.recordRejection(`${operation} sin usuario identificado (IP ${ip})`, invoiceId, { usuario: null, ip });
-      throw new UnauthorizedError("Identifica al usuario que ejecuta la operación (2 a 40 caracteres)");
+  // Las credenciales y permisos se verifican antes de entrar al controlador.
+  requireActor(operation, invoiceId, actor) {
+    if (!Number.isInteger(actor?.id) || actor.id < 1 || typeof actor.usuario !== "string" || !actor.usuario) {
+      this.events.recordRejection(`${operation} sin usuario identificado`, invoiceId);
+      throw new UnauthorizedError("Se requiere autenticación válida.");
     }
-    return { usuario, ip: actor?.ip || "desconocida" };
+    return { id: actor.id, usuario: actor.usuario };
   }
 
   async intercept(operation, invoiceId, actor, run, onCommit) {
-    const who = this.authorize(operation, invoiceId, actor);
-    const startedAt = new Date().toISOString();
-    this.events.recordAccess(`${operation} solicitada por ${who.usuario} (IP ${who.ip})`, invoiceId, who);
-    console.log(`[PROXY] ${startedAt} ${who.usuario}: ${operation}${invoiceId ? ` factura ${invoiceId}` : ""}`);
+    const who = this.requireActor(operation, invoiceId, actor);
+    this.events.recordAccess(`${operation} solicitada por ${who.usuario}`, invoiceId, who);
     let result;
     try {
       result = await run();
     } catch (error) {
-      this.events.recordRejection(`${operation} rechazada: ${error.message}`, invoiceId, who);
+      const message = error instanceof DomainError ? error.publicMessage : INTERNAL_ERROR_MESSAGE;
+      this.events.recordRejection(`${operation} rechazada: ${message}`, invoiceId, who);
       throw error;
     }
     // run() solo resuelve después del COMMIT; aquí la operación ya es durable.
@@ -53,19 +48,19 @@ class InvoiceProxy {
   }
 
   editLine(invoiceId, data, actor) {
-    return this.intercept("Actualizar detalle", Number(invoiceId) || null, actor,
+    return this.intercept("Actualizar detalle", invoiceId, actor,
       () => this.invoiceMutations.editLine(invoiceId, data),
       (result, who) => this.events.publish(INVOICE_EVENTS.UPDATED, result, who));
   }
 
   delete(invoiceId, actor) {
-    return this.intercept("Eliminar factura", Number(invoiceId) || null, actor,
+    return this.intercept("Eliminar factura", invoiceId, actor,
       () => this.invoiceMutations.delete(invoiceId),
       (result, who) => this.events.publish(INVOICE_EVENTS.DELETED, result, who));
   }
 
   pay(invoiceId, actor) {
-    return this.intercept("Cobrar factura", Number(invoiceId) || null, actor,
+    return this.intercept("Cobrar factura", invoiceId, actor,
       () => this.invoicePayments.pay(invoiceId),
       (result, who) => this.events.publish(INVOICE_EVENTS.PAID, { facturaId: result.facturaId, total: result.monto }, who));
   }

@@ -1,4 +1,8 @@
 services:
+  # ==========================================
+  # PostgreSQL database
+  # ==========================================
+
   postgres:
     image: postgres:16
     restart: unless-stopped
@@ -7,7 +11,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: chinook
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - chinook_data:/var/lib/postgresql/data
     healthcheck:
@@ -17,6 +21,10 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # ==========================================
+  # pgAdmin database administration
+  # ==========================================
 
   pgadmin:
     image: dpage/pgadmin4:latest
@@ -32,6 +40,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # ==========================================
+  # Database initialization and migrations
+  # ==========================================
 
   database-init:
     image: postgres:16
@@ -50,33 +62,145 @@ services:
       postgres:
         condition: service_healthy
 
+  # ==========================================
+  # External payment service
+  # ==========================================
+
   external-service:
     build: ./external-service
     restart: unless-stopped
     environment:
       PORT: 3001
+      PAYMENT_TIMEOUT_MS: ${PAYMENT_TIMEOUT_MS-3000}
+      ENABLE_PROVIDER_SIMULATION: ${ENABLE_VERIFICATIONS:-false}
     expose:
       - "3001"
+
+  # ==========================================
+  # Chinook billing application
+  # ==========================================
 
   app:
     build: .
     restart: unless-stopped
+
+    logging:
+      driver: local
+      options:
+        max-size: "10m"
+        max-file: "3"
+
     ports:
       - "127.0.0.1:3000:3000"
+
     environment:
+      # Application configuration
       PORT: 3000
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:3000}
+
+      # PostgreSQL connection
       DB_HOST: postgres
       DB_PORT: 5432
       DB_NAME: chinook
       DB_USER: chinook_user
       DB_PASSWORD: ${POSTGRES_PASSWORD}
+      DB_POOL_MAX: ${DB_POOL_MAX-10}
+      DB_CONNECT_TIMEOUT_MS: ${DB_CONNECT_TIMEOUT_MS-5000}
+      DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS-8000}
+      DB_QUERY_TIMEOUT_MS: ${DB_QUERY_TIMEOUT_MS-10000}
+
+      # External payment provider
       PAYMENT_SERVICE_URL: http://external-service:3001
-      ENABLE_VERIFICATIONS: "true"
+      PAYMENT_TIMEOUT_MS: ${PAYMENT_TIMEOUT_MS-3000}
+
+      # ACID verification and error management
+      ENABLE_VERIFICATIONS: ${ENABLE_VERIFICATIONS:-false}
+      ENABLE_ERROR_LAB: ${ENABLE_ERROR_LAB:-false}
+
+      # ==========================================
+      # Local JWT authentication
+      # ==========================================
+
+      JWT_SECRET: ${JWT_SECRET:-}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-900}
+      JWT_ISSUER: ${JWT_ISSUER:-chinook-facturacion}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-chinook-api}
+
+      # ==========================================
+      # Google OAuth 2.0 and OpenID Connect
+      # ==========================================
+
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:3000/identity/google/callback}
+
+      # ==========================================
+      # GitHub OAuth 2.0
+      # ==========================================
+
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_REDIRECT_URI: ${GITHUB_REDIRECT_URI:-http://localhost:3000/identity/github/callback}
+
+      # ==========================================
+      # Auth0 identity management
+      # ==========================================
+
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:-}
+      AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID:-}
+      AUTH0_CLIENT_SECRET: ${AUTH0_CLIENT_SECRET:-}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-}
+      AUTH0_REDIRECT_URI: ${AUTH0_REDIRECT_URI:-http://localhost:3000/identity/auth0/callback}
+
+      # ==========================================
+      # External identity authorization
+      # ==========================================
+
+      IDENTITY_SUBJECTS: ${IDENTITY_SUBJECTS:-}
+      OAUTH_TIMEOUT_MS: ${OAUTH_TIMEOUT_MS:-5000}
+
+      # ==========================================
+      # API rate limiting
+      # ==========================================
+
+      RATE_LIMIT_API_IP_MAX: ${RATE_LIMIT_API_IP_MAX-600}
+      RATE_LIMIT_API_IP_WINDOW_MS: ${RATE_LIMIT_API_IP_WINDOW_MS-60000}
+      RATE_LIMIT_API_MAX: ${RATE_LIMIT_API_MAX-120}
+      RATE_LIMIT_API_WINDOW_MS: ${RATE_LIMIT_API_WINDOW_MS-60000}
+
+      # Login rate limiting
+      RATE_LIMIT_LOGIN_BURST_MAX: ${RATE_LIMIT_LOGIN_BURST_MAX-30}
+      RATE_LIMIT_LOGIN_BURST_WINDOW_MS: ${RATE_LIMIT_LOGIN_BURST_WINDOW_MS-60000}
+      RATE_LIMIT_LOGIN_IP_MAX: ${RATE_LIMIT_LOGIN_IP_MAX-5}
+      RATE_LIMIT_LOGIN_IP_WINDOW_MS: ${RATE_LIMIT_LOGIN_IP_WINDOW_MS-900000}
+      RATE_LIMIT_LOGIN_ACCOUNT_MAX: ${RATE_LIMIT_LOGIN_ACCOUNT_MAX-5}
+      RATE_LIMIT_LOGIN_ACCOUNT_WINDOW_MS: ${RATE_LIMIT_LOGIN_ACCOUNT_WINDOW_MS-900000}
+
+      # Write operation rate limiting
+      RATE_LIMIT_WRITE_MAX: ${RATE_LIMIT_WRITE_MAX-30}
+      RATE_LIMIT_WRITE_WINDOW_MS: ${RATE_LIMIT_WRITE_WINDOW_MS-60000}
+
+      # Laboratory rate limiting
+      RATE_LIMIT_LAB_MAX: ${RATE_LIMIT_LAB_MAX-10}
+      RATE_LIMIT_LAB_WINDOW_MS: ${RATE_LIMIT_LAB_WINDOW_MS-60000}
+
+      # ==========================================
+      # Logging and observability
+      # ==========================================
+
+      LOG_LEVEL: ${LOG_LEVEL-info}
+      LOG_RECENT_MAX_ENTRIES: ${LOG_RECENT_MAX_ENTRIES-500}
+      ENABLE_TECHNICAL_LOGS: ${ENABLE_TECHNICAL_LOGS-false}
+
     depends_on:
       database-init:
         condition: service_completed_successfully
       external-service:
         condition: service_started
+
+# ==========================================
+# Persistent storage
+# ==========================================
 
 volumes:
   chinook_data:

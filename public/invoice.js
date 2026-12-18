@@ -123,7 +123,7 @@ function mostrarFacturas(facturas) {
     );
 
     // El servidor decide si es editable: no histórica y sin cobro registrado
-    if (factura.Editable) {
+    if (esAdministrador() && factura.Editable) {
       acciones.appendChild(
         crearBoton("Editar", "btn-primary", () => {
           consultarDetalleFactura(factura.InvoiceId, true).catch(console.error);
@@ -154,13 +154,11 @@ async function cargarFacturas() {
   botonSiguienteFacturas.disabled = true;
 
   try {
-    const respuesta = await fetch(
+    const respuesta = await solicitarApi(
       `/api/facturas?pagina=${paginaActualFacturas}`,
     );
 
-    if (!respuesta.ok) {
-      throw new Error(`Error HTTP ${respuesta.status}`);
-    }
+    if (!respuesta.ok) throw await leerErrorApi(respuesta);
 
     const datos = await respuesta.json();
 
@@ -198,7 +196,7 @@ async function cargarFacturas() {
     conteoFacturas.textContent = "Consulta no disponible";
     totalFacturas.textContent = "--";
 
-    mostrarMensajeOperacion("Error al consultar las facturas.", true);
+    mostrarMensajeOperacion(error.status === 429 ? error.message : "Error al consultar las facturas.", true);
 
     botonAnteriorFacturas.disabled = true;
     botonSiguienteFacturas.disabled = true;
@@ -208,9 +206,10 @@ async function cargarFacturas() {
 // Construir detalle de una factura
 function mostrarDetalleFactura(datos, modoEdicion = false) {
   const factura = datos.factura;
+  modoEdicion = esAdministrador() && modoEdicion;
 
   facturaAbierta = factura.InvoiceId;
-  botonSimularCobro.hidden = modoEdicion || factura.Pagada;
+  botonSimularCobro.hidden = !esAdministrador() || modoEdicion || factura.Pagada;
 
   document.getElementById("detalle-pago").textContent = factura.Pagada
     ? `Cobrada el ${formatearFechaFactura(factura.FechaPago)}. Referencia: ${factura.ReferenciaPago}`
@@ -299,9 +298,9 @@ async function simularCobroFactura() {
   mensajeDetalle.textContent = "Cobrando mediante el proveedor de pagos...";
   mensajeDetalle.classList.remove("error");
   try {
-    const response = await fetch(`/api/facturas/${invoiceId}/pago`, { method: "POST" });
+    const response = await solicitarApi(`/api/facturas/${invoiceId}/pago`, { method: "POST" });
+    if (!response.ok) throw await leerErrorApi(response, "No se pudo cobrar la factura");
     const data = await response.json();
-    if (!response.ok) throw new Error(data.mensaje || "No se pudo cobrar la factura");
     await consultarDetalleFactura(invoiceId);
     await cargarFacturas();
     mensajeDetalle.textContent =
@@ -337,11 +336,9 @@ async function consultarDetalleFactura(id, modoEdicion = false) {
   });
 
   try {
-    const respuesta = await fetch(`/api/facturas/${id}`);
+    const respuesta = await solicitarApi(`/api/facturas/${id}`);
 
-    if (!respuesta.ok) {
-      throw new Error(`Error HTTP ${respuesta.status}`);
-    }
+    if (!respuesta.ok) throw await leerErrorApi(respuesta);
 
     const datos = await respuesta.json();
 
@@ -364,7 +361,7 @@ async function consultarDetalleFactura(id, modoEdicion = false) {
 
     mostrarFilaMensaje(tablaDetalle, "No fue posible consultar el detalle.", 5);
 
-    mensajeDetalle.textContent = "No se pudo recuperar la factura.";
+    mensajeDetalle.textContent = error.status === 429 ? error.message : "No se pudo recuperar la factura.";
 
     mensajeDetalle.classList.add("error");
   }
@@ -390,7 +387,7 @@ async function actualizarDetalleVisual(facturaId, detalleId, cantidadValor) {
   mensajeDetalle.classList.remove("error");
 
   try {
-    const respuesta = await fetch(`/api/facturas/${facturaId}`, {
+    const respuesta = await solicitarApi(`/api/facturas/${facturaId}`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
@@ -401,11 +398,8 @@ async function actualizarDetalleVisual(facturaId, detalleId, cantidadValor) {
       }),
     });
 
+    if (!respuesta.ok) throw await leerErrorApi(respuesta, "No se pudo actualizar");
     const resultado = await respuesta.json();
-
-    if (!respuesta.ok) {
-      throw new Error(resultado.mensaje || "No se pudo actualizar");
-    }
 
     await consultarDetalleFactura(facturaId, true);
     await cargarFacturas();
@@ -432,13 +426,14 @@ function confirmarEliminacionFactura(facturaId) {
     dialogo.setAttribute("aria-labelledby", "titulo-confirmacion-factura");
     dialogo.innerHTML = `
       <p class="eyebrow">Confirmación</p>
-      <h2 id="titulo-confirmacion-factura">Eliminar factura #${facturaId}</h2>
+      <h2 id="titulo-confirmacion-factura"></h2>
       <p>Se eliminarán la factura y sus detalles. Esta acción no se puede deshacer.</p>
       <div class="acid-acciones">
         <button type="button" class="btn-secondary" data-cancelar>Cancelar</button>
         <button type="button" class="btn-danger" data-confirmar>Eliminar factura</button>
       </div>
     `;
+    dialogo.querySelector("#titulo-confirmacion-factura").textContent = `Eliminar factura #${facturaId}`;
     document.body.append(dialogo);
 
     const finalizar = (confirmado) => {
@@ -468,15 +463,12 @@ async function eliminarFacturaVisual(facturaId) {
   mostrarMensajeOperacion("Eliminando factura...");
 
   try {
-    const respuesta = await fetch(`/api/facturas/${facturaId}`, {
+    const respuesta = await solicitarApi(`/api/facturas/${facturaId}`, {
       method: "DELETE",
     });
 
+    if (!respuesta.ok) throw await leerErrorApi(respuesta, "No se pudo eliminar");
     const resultado = await respuesta.json();
-
-    if (!respuesta.ok) {
-      throw new Error(resultado.mensaje || "No se pudo eliminar");
-    }
 
     if (facturaAbierta === facturaId) {
       solicitudDetalle += 1;
@@ -541,6 +533,6 @@ document
 
 // Cargar el resumen de facturas para el panel de inicio.
 facturasCargadas = true;
-cargarFacturas().catch(console.error);
+document.addEventListener("chinook:sesion", () => cargarFacturas().catch(console.error));
 
 

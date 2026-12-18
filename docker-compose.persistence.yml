@@ -1,0 +1,15 @@
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:5434:5432"
+  external-service:
+    environment:
+      ENABLE_PROVIDER_SIMULATION: "true"
+  app:
+    ports: !override
+      - "127.0.0.1:3003:3000"
+    environment:
+      ENABLE_TECHNICAL_LOGS: "true"
+      ENABLE_VERIFICATIONS: "true"
+      ENABLE_ERROR_LAB: "true"
+      DB_CONNECT_TIMEOUT_MS: "1500"

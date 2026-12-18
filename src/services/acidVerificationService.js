@@ -1,5 +1,7 @@
 const { InvoiceService } = require("./invoiceService");
-const { ValidationError } = require("../domain/errors");
+const { log, errorFields } = require("../infrastructure/logger");
+const { postgresFailure } = require("../infrastructure/postgres/postgresErrorMapper");
+const { ConflictError, DomainError, INTERNAL_ERROR_MESSAGE, NotFoundError, ValidationError } = require("../domain/errors");
 
 class InjectedFailure extends Error {
   constructor() { super("FALLO_INYECTADO_DESPUES_DE_INSERTAR_DETALLES"); this.name = "InjectedFailure"; }
@@ -74,19 +76,22 @@ class AcidVerificationService {
     try {
       await this.invoiceService.create({ clienteId: MISSING_CUSTOMER, detalles: [{ trackId: 1, cantidad: 1 }] });
     } catch (error) {
-      if (!(error instanceof ValidationError)) throw error;
+      if (!(error instanceof NotFoundError)) throw error;
       serviceRejected = true;
-      serviceMessage = error.message;
+      serviceMessage = error.publicMessage;
     }
 
     // Saltando la validación del servicio, la base de datos debe rechazarlo igualmente.
     let foreignKeyRejected = false;
+    let foreignKeyClassification = null;
     try {
       await this.transactionManager.run(tx =>
         this.invoices.insert(tx, { customerId: MISSING_CUSTOMER, customer: {}, total: "0.99" }));
     } catch (error) {
       if (error.code !== "23503") throw error;
       foreignKeyRejected = true;
+      const classification = postgresFailure(error);
+      foreignKeyClassification = { sqlState: error.code, status: classification.statusCode, code: classification.code };
     }
 
     // Cantidad cero: la rechaza el caso de uso...
@@ -97,12 +102,13 @@ class AcidVerificationService {
     } catch (error) {
       if (!(error instanceof ValidationError)) throw error;
       quantityServiceRejected = true;
-      quantityServiceMessage = error.message;
+      quantityServiceMessage = error.publicMessage;
     }
 
     // ...y, saltando la validación, también el CHECK de PostgreSQL. La cabecera
     // insertada en la misma transacción se revierte junto con el detalle inválido.
     let checkRejected = false;
+    let checkClassification = null;
     try {
       await this.transactionManager.run(async (tx) => {
         const customer = await this.customers.findById(TEST_CUSTOMER, tx);
@@ -112,6 +118,8 @@ class AcidVerificationService {
     } catch (error) {
       if (error.code !== "23514") throw error;
       checkRejected = true;
+      const classification = postgresFailure(error);
+      checkClassification = { sqlState: error.code, status: classification.statusCode, code: classification.code };
     }
 
     const after = await this.invoices.countAll();
@@ -122,9 +130,11 @@ class AcidVerificationService {
       codigoVerificado: "InvoiceService.create, InvoiceRepository.insert e insertLines",
       validacionServicio: serviceRejected, mensajeServicio: serviceMessage,
       restriccion: "Clave foránea Invoice.CustomerId → Customer", restriccionDetectada: foreignKeyRejected,
+      clasificacionClaveForanea: foreignKeyClassification,
       cantidadCero: {
         validacionServicio: quantityServiceRejected, mensajeServicio: quantityServiceMessage,
         restriccion: "CHECK InvoiceLine.Quantity > 0", restriccionDetectada: checkRejected,
+        clasificacion: checkClassification,
       },
       transaccion: "ROLLBACK", facturasAntes: before, facturasDespues: after, facturasHuerfanas: orphaned,
       consistente: serviceRejected && foreignKeyRejected && quantityServiceRejected && checkRejected
@@ -161,7 +171,7 @@ class AcidVerificationService {
 
       return {
         prueba: "Aislamiento", facturaTemporal: invoice.facturaId,
-        codigoVerificado: "InvoiceMutationService.editLine (SELECT ... FOR UPDATE)",
+        codigoVerificado: "InvoiceMutationService.editLine (bloqueo de fila)",
         recursoCompartido: `Total de la factura ${invoice.facturaId}`,
         rondasConcurrentes: rounds.length,
         usuarioA: lastA, usuarioB: lastB,
@@ -173,7 +183,7 @@ class AcidVerificationService {
       };
     } finally {
       try { await this.invoiceMutations.delete(invoice.facturaId); }
-      catch (error) { console.error("No se pudo limpiar la factura de verificación:", error.message); }
+      catch (error) { log("error", "database.verification.cleanup_failure", errorFields(error)); }
     }
   }
 
@@ -192,9 +202,11 @@ class AcidVerificationService {
           const result = await this.invoicePayments.pay(invoiceId);
           return { cliente: client, estado: "COMMIT", codigoHttp: 200, mensaje: `Cobro aprobado (${result.pago.codigo})`, duracionMs: Date.now() - start };
         } catch (error) {
+          const known = error instanceof DomainError;
           return {
-            cliente: client, estado: error.statusCode === 409 ? "RECHAZADO" : "ERROR",
-            codigoHttp: error.statusCode ?? 500, mensaje: error.message, duracionMs: Date.now() - start,
+            cliente: client, estado: error instanceof ConflictError ? "RECHAZADO" : "ERROR",
+            codigoHttp: known ? error.statusCode : 500,
+            mensaje: known ? error.publicMessage : INTERNAL_ERROR_MESSAGE, duracionMs: Date.now() - start,
           };
         }
       };
@@ -206,7 +218,7 @@ class AcidVerificationService {
 
       return {
         prueba: "Cobro concurrente", facturaTemporal: invoiceId, monto: invoice.total,
-        codigoVerificado: "InvoicePaymentService.pay (SELECT ... FOR UPDATE + UNIQUE InvoicePayment.InvoiceId)",
+        codigoVerificado: "InvoicePaymentService.pay (bloqueo de fila y restricción de pago único)",
         recursoCompartido: `Factura ${invoiceId} pendiente de cobro`,
         clienteA: clientA, clienteB: clientB, pagosRegistrados: recorded,
         observacion: attempts.some(a => a.estado === "ERROR")
@@ -219,7 +231,7 @@ class AcidVerificationService {
           await this.payments.deleteByInvoice(tx, invoiceId);
           await this.invoices.delete(tx, invoiceId);
         });
-      } catch (error) { console.error("No se pudo limpiar la factura de verificación:", error.message); }
+      } catch (error) { log("error", "database.verification.cleanup_failure", errorFields(error)); }
     }
   }
 }

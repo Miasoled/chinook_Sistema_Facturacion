@@ -1,4 +1,5 @@
 const { requireContract } = require("../domain/contracts");
+const { log, errorFields } = require("../infrastructure/logger");
 
 // Envía una notificación por todos los canales registrados.
 // OCP: se agregan canales nuevos registrando otro Notifier, sin tocar este servicio.
@@ -25,7 +26,7 @@ class NotificationService {
         }
         results.push(result);
         this.history.unshift({ ...result, fecha: new Date().toISOString() });
-      } catch (error) { console.error("Error en implementación de notificación:", error.message); }
+      } catch (error) { log("error", "notification.failure", errorFields(error)); }
     }
     this.history.length = Math.min(this.history.length, 50);
     return results;

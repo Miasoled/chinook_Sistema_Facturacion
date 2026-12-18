@@ -1,4 +1,4 @@
-const { NotFoundError, ConflictError, ValidationError } = require("../domain/errors");
+const { NotFoundError, ConflictError } = require("../domain/errors");
 const { parseId } = require("../domain/invoiceRules");
 const { requireContract } = require("../domain/contracts");
 
@@ -15,13 +15,13 @@ class InvoicePaymentService {
   }
 
   async pay(invoiceValue) {
-    const invoiceId = parseId(invoiceValue, "Factura");
+    const invoiceId = parseId(invoiceValue, "id");
     return this.transactionManager.run(async (tx) => {
       const invoice = await this.invoices.lock(tx, invoiceId);
       if (!invoice) throw new NotFoundError("La factura no existe");
       if (await this.payments.findByInvoice(tx, invoiceId)) throw new ConflictError("La factura ya fue cobrada");
       const amount = Number(invoice.Total);
-      if (!(amount > 0)) throw new ValidationError("La factura no tiene un importe cobrable");
+      if (!Number.isFinite(amount) || amount <= 0) throw new ConflictError("La factura no tiene un importe cobrable");
 
       const charge = await this.paymentGateway.pay(amount, invoiceId);
       const payment = await this.payments.insert(tx, {

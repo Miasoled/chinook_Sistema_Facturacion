@@ -64,8 +64,8 @@
     boton.disabled = true;
     salida.textContent = "Consultando arquitectura...";
     try {
-      const respuesta = await fetch("/api/arquitectura/solid");
-      if (!respuesta.ok) throw new Error("No se pudo consultar la arquitectura");
+      const respuesta = await solicitarApi("/api/arquitectura/solid");
+      if (!respuesta.ok) throw await leerErrorApi(respuesta, "No se pudo consultar la arquitectura");
       const datos = await respuesta.json();
       if (!Array.isArray(datos.principios) || !Array.isArray(datos.reporte?.notificaciones)) {
         throw new TypeError("La respuesta SOLID no tiene el formato esperado");

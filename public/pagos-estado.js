@@ -70,16 +70,22 @@
       let mensaje = "Estado actual del canal de pagos";
       let fallo = false;
       if (accion !== undefined) {
-        const respuesta = await fetch("/api/verificaciones/proveedor", {
+        const respuesta = await solicitarApi("/api/verificaciones/proveedor", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ available: accion }),
         });
-        const datos = await respuesta.json().catch(() => ({}));
-        mensaje = datos.mensaje || (respuesta.ok ? "Proveedor actualizado" : "No se pudo configurar el proveedor");
         fallo = !respuesta.ok;
+        if (fallo) {
+          mensaje = (await leerErrorApi(respuesta, "No se pudo configurar el proveedor")).message;
+        } else {
+          const datos = await respuesta.json();
+          mensaje = datos.mensaje || "Proveedor actualizado";
+        }
       }
-      const estado = await (await fetch("/api/pagos/estado")).json();
+      const respuesta = await solicitarApi("/api/pagos/estado");
+      if (!respuesta.ok) throw await leerErrorApi(respuesta, "No se pudo consultar el estado de pagos");
+      const estado = await respuesta.json();
       mostrar(estado, mensaje, fallo);
     } catch (error) {
       console.error(error);
@@ -97,11 +103,17 @@
   });
   panel.querySelector("[data-estado]").addEventListener("click", () => ejecutar().catch(console.error));
 
-  fetch("/api/configuracion")
-    .then((r) => r.json())
-    .then((config) => {
-      verificacionesHabilitadas = Boolean(config.verificacionesHabilitadas);
-      if (!verificacionesHabilitadas) botonesProveedor.forEach((b) => { b.disabled = true; });
-    })
-    .catch(console.error);
+  document.addEventListener("chinook:sesion", () => {
+    if (!esAdministrador()) return;
+    solicitarApi("/api/configuracion")
+      .then(async (r) => {
+        if (!r.ok) throw await leerErrorApi(r, "No se pudo consultar la configuración");
+        return r.json();
+      })
+      .then((config) => {
+        verificacionesHabilitadas = Boolean(config.verificacionesHabilitadas);
+        if (!verificacionesHabilitadas) botonesProveedor.forEach((b) => { b.disabled = true; });
+      })
+      .catch(console.error);
+  });
 })();

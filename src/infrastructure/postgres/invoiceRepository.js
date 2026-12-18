@@ -1,3 +1,5 @@
+const { invalidField, MAX_TOTAL_CENTS } = require("../../domain/invoiceRules");
+
 class InvoiceRepository {
   constructor(database) { this.database = database; }
 
@@ -70,11 +72,15 @@ class InvoiceRepository {
       [quantity, lineId, invoiceId]);
     if (!updated.rowCount) return false;
     const total = await client.query(
-      `SELECT COALESCE(SUM("UnitPrice" * "Quantity"), 0)::numeric(10,2) AS total
+      `SELECT COALESCE(SUM("UnitPrice" * "Quantity"), 0.00) AS total
        FROM "InvoiceLine" WHERE "InvoiceId" = $1`, [invoiceId]);
+    const amount = total.rows[0].total;
+    if (Math.round(Number(amount) * 100) > MAX_TOTAL_CENTS) {
+      throw invalidField("cantidad", "La cantidad supera el importe máximo de una factura.");
+    }
     await client.query(`UPDATE "Invoice" SET "Total" = $1 WHERE "InvoiceId" = $2`,
-      [total.rows[0].total, invoiceId]);
-    return total.rows[0].total;
+      [amount, invoiceId]);
+    return amount;
   }
 
   async delete(client, invoiceId) {
