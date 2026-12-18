@@ -1,8 +1,10 @@
+const { log } = require("./logger");
+
 // Implementaciones concretas del contrato Notifier: notify(notificacion).
 class ConsoleNotifier {
   notify(notification) {
-    const message = `${notification.asunto}. Factura ${notification.facturaId}. Total: $${notification.total}`;
-    console.log(`[NOTIFICACIÓN] ${message}`);
+    const message = `${notification.asunto}. Factura ${notification.facturaId}.`;
+    log("info", "notification.sent");
     return { canal: "CONSOLA", facturaId: notification.facturaId, estado: "ENVIADA", mensaje: message };
   }
 }

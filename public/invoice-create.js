@@ -129,11 +129,9 @@ function crearCeldaCarrito(fila, contenido) {
 }
 
 async function cargarClientesFactura() {
-  const respuesta = await fetch("/api/clientes");
+  const respuesta = await solicitarApi("/api/clientes");
 
-  if (!respuesta.ok) {
-    throw new Error("No se pudieron consultar los clientes");
-  }
+  if (!respuesta.ok) throw await leerErrorApi(respuesta, "No se pudieron consultar los clientes");
 
   const datos = await respuesta.json();
 
@@ -269,11 +267,9 @@ async function buscarCancionesFactura() {
       pagina: "1",
     });
 
-    const respuesta = await fetch(`/api/canciones?${parametros.toString()}`);
+    const respuesta = await solicitarApi(`/api/canciones?${parametros.toString()}`);
 
-    if (!respuesta.ok) {
-      throw new Error("No se pudo consultar el catálogo");
-    }
+    if (!respuesta.ok) throw await leerErrorApi(respuesta, "No se pudo consultar el catálogo");
 
     const datos = await respuesta.json();
 
@@ -316,7 +312,7 @@ async function buscarCancionesFactura() {
   } catch (error) {
     console.error(error);
 
-    resultadosBusqueda.textContent = "Error al buscar canciones.";
+    resultadosBusqueda.textContent = error.status === 429 ? error.message : "Error al buscar canciones.";
   }
 }
 
@@ -352,7 +348,7 @@ async function guardarNuevaFactura(evento) {
   mostrarMensajeFactura("Registrando factura...");
 
   try {
-    const respuesta = await fetch("/api/facturas", {
+    const respuesta = await solicitarApi("/api/facturas", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -360,11 +356,8 @@ async function guardarNuevaFactura(evento) {
       body: JSON.stringify(datos),
     });
 
+    if (!respuesta.ok) throw await leerErrorApi(respuesta, "No se pudo crear la factura");
     const resultado = await respuesta.json();
-
-    if (!respuesta.ok) {
-      throw new Error(resultado.mensaje || "No se pudo crear la factura");
-    }
 
     carrito = [];
     renderizarCarrito();
@@ -404,9 +397,12 @@ document
     guardarNuevaFactura(evento).catch(console.error);
   });
 
-cargarClientesFactura().catch((error) => {
-  console.error(error);
-  mostrarMensajeFactura("No se pudieron cargar los clientes.", true);
+document.addEventListener("chinook:sesion", () => {
+  if (!esAdministrador()) return;
+  cargarClientesFactura().catch((error) => {
+    console.error(error);
+    mostrarMensajeFactura(error.status === 429 ? error.message : "No se pudieron cargar los clientes.", true);
+  });
 });
 
 

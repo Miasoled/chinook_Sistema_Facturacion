@@ -1,5 +1,6 @@
-const { ServiceUnavailableError, DomainError } = require("../domain/errors");
+const { CircuitOpenError, DomainError } = require("../domain/errors");
 const { requireContract } = require("../domain/contracts");
+const { log } = require("../infrastructure/logger");
 
 // Circuit Breaker: decorador del PaymentGateway. Expone el mismo método pay()
 // que el Adapter, por lo que ambos son intercambiables para el servicio de cobro (LSP).
@@ -35,6 +36,7 @@ class CircuitBreaker {
     this.abiertoDesde = Date.now();
 
     this.registrar("Circuito OPEN: proveedor con fallos");
+    log("warn", "dependency.circuit.transition", { circuitState: this.estado });
   }
 
   cerrar() {
@@ -43,6 +45,7 @@ class CircuitBreaker {
     this.abiertoDesde = null;
 
     this.registrar("Circuito CLOSED: proveedor recuperado");
+    log("info", "dependency.circuit.transition", { circuitState: this.estado });
   }
 
   actualizarEstado() {
@@ -54,6 +57,7 @@ class CircuitBreaker {
       this.estado = "HALF-OPEN";
 
       this.registrar("Circuito HALF-OPEN: disponible para una prueba");
+      log("info", "dependency.circuit.transition", { circuitState: this.estado });
     }
   }
 
@@ -75,15 +79,17 @@ class CircuitBreaker {
 
     if (this.estado === "OPEN") {
       this.registrar("Solicitud bloqueada sin llamar al proveedor");
+      log("warn", "dependency.circuit.rejected", { circuitState: this.estado, status: 503, code: "CIRCUIT_OPEN" });
 
-      throw new ServiceUnavailableError("Circuit Breaker OPEN: proveedor de pagos suspendido temporalmente");
+      throw new CircuitOpenError();
     }
 
     const esPrueba = this.estado === "HALF-OPEN";
 
     if (esPrueba) {
       if (this.pruebaEnCurso) {
-        throw new ServiceUnavailableError("Circuit Breaker HALF-OPEN: ya existe una prueba en ejecución");
+        log("warn", "dependency.circuit.rejected", { circuitState: this.estado, status: 503, code: "CIRCUIT_OPEN" });
+        throw new CircuitOpenError("El circuito ya tiene un sondeo en ejecución.");
       }
 
       this.pruebaEnCurso = true;
@@ -94,7 +100,7 @@ class CircuitBreaker {
 
       if (esPrueba) {
         this.cerrar();
-      } else {
+      } else if (this.estado === "CLOSED") {
         this.fallos = 0;
 
         this.registrar("Solicitud aprobada con Circuit Breaker CLOSED");
@@ -103,14 +109,15 @@ class CircuitBreaker {
       return resultado;
     } catch (error) {
       // Los errores de validación no indican que el proveedor esté caído.
-      if (error instanceof DomainError && !(error instanceof ServiceUnavailableError)) throw error;
+      if (error instanceof DomainError && error.statusCode < 500) throw error;
 
-      this.fallos += 1;
-
-      if (esPrueba || this.fallos >= this.umbral) {
-        this.abrir();
-      } else {
-        this.registrar(`Fallo ${this.fallos} de ${this.umbral}`);
+      if (esPrueba || this.estado === "CLOSED") {
+        this.fallos += 1;
+        if (esPrueba || this.fallos >= this.umbral) {
+          this.abrir();
+        } else {
+          this.registrar(`Fallo ${this.fallos} de ${this.umbral}`);
+        }
       }
 
       throw error;

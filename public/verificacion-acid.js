@@ -98,7 +98,7 @@
         ["Cliente A", `${r.clienteA.estado} (HTTP ${r.clienteA.codigoHttp}, ${r.clienteA.duracionMs} ms) — ${r.clienteA.mensaje}`],
         ["Cliente B", `${r.clienteB.estado} (HTTP ${r.clienteB.codigoHttp}, ${r.clienteB.duracionMs} ms) — ${r.clienteB.mensaje}`],
         ["Pagos registrados", r.pagosRegistrados],
-        ["Control aplicado", "El segundo cobro espera el bloqueo FOR UPDATE y, al obtenerlo, ve que ya existe un pago"],
+        ["Control aplicado", "El segundo cobro espera el bloqueo de fila y, al obtenerlo, ve que ya existe un pago"],
         ...(r.observacion ? [["Observación", r.observacion]] : []),
         ["Resultado", r.cobroUnico ? "La factura se cobró exactamente una vez" : "Resultado incorrecto"],
       ],
@@ -111,9 +111,9 @@
     salida.classList.remove("error");
     salida.textContent = `Ejecutando verificación de ${tipo}...`;
     try {
-      const respuesta = await fetch(`/api/verificaciones/${tipo}`, { method: "POST" });
+      const respuesta = await solicitarApi(`/api/verificaciones/${tipo}`, { method: "POST" });
+      if (!respuesta.ok) throw await leerErrorApi(respuesta, "No se pudo completar la verificación");
       const datos = await respuesta.json();
-      if (!datos.resultado) throw new Error(datos.mensaje || "No se pudo completar la verificación");
       mostrar(...formatos[tipo](datos.resultado));
     } catch (error) {
       console.error(error);
@@ -128,12 +128,18 @@
     boton.addEventListener("click", () => verificar(boton.dataset.prueba).catch(console.error));
   });
 
-  fetch("/api/configuracion")
-    .then((r) => r.json())
-    .then((config) => {
-      if (config.verificacionesHabilitadas) return;
-      botones.forEach((b) => { b.disabled = true; });
-      salida.textContent = "Las verificaciones ACID están deshabilitadas (ENABLE_VERIFICATIONS distinto de true).";
-    })
-    .catch(console.error);
+  document.addEventListener("chinook:sesion", () => {
+    if (!esAdministrador()) return;
+    solicitarApi("/api/configuracion")
+      .then(async (r) => {
+        if (!r.ok) throw await leerErrorApi(r, "No se pudo consultar la configuración");
+        return r.json();
+      })
+      .then((config) => {
+        if (config.verificacionesHabilitadas) return;
+        botones.forEach((b) => { b.disabled = true; });
+        salida.textContent = "Las verificaciones ACID están deshabilitadas (ENABLE_VERIFICATIONS distinto de true).";
+      })
+      .catch(console.error);
+  });
 })();

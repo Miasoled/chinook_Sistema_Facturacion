@@ -4,8 +4,14 @@ coverage/
 dist/
 .npm/
 
-# Credenciales locales: copiar .env.example a .env
+# Keep local credentials and generated reports out of version control.
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+output/pdf/
+tmp/pdfs/
 
 .vscode/
 .idea/

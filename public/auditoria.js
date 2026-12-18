@@ -20,8 +20,8 @@
     boton.disabled = true;
     salida.textContent = "Consultando auditoría...";
     try {
-      const respuesta = await fetch("/api/auditoria");
-      if (!respuesta.ok) throw new Error("No fue posible consultar la auditoría");
+      const respuesta = await solicitarApi("/api/auditoria");
+      if (!respuesta.ok) throw await leerErrorApi(respuesta, "No fue posible consultar la auditoría");
       const datos = await respuesta.json();
       if (!Array.isArray(datos.eventos)) throw new TypeError("La respuesta de auditoría no es válida");
 

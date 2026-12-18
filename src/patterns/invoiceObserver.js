@@ -1,4 +1,5 @@
 const { EventEmitter } = require("node:events");
+const { log, errorFields, getRequestId } = require("../infrastructure/logger");
 
 // Observer: los eventos se publican DESPUÉS del COMMIT; los suscriptores
 // (auditoría y notificaciones) reaccionan sin que los casos de uso los conozcan.
@@ -42,20 +43,20 @@ class InvoiceObserver {
   subscribe(event, handler) {
     // Un suscriptor con errores no debe afectar a los demás ni a la operación ya confirmada.
     this.emitter.on(event, (payload, actor) => {
-      try { handler(payload, actor); } catch (error) { console.error(`Error en suscriptor de ${event}:`, error.message); }
+      try { handler(payload, actor); } catch (error) { log("error", "observer.subscriber.failure", errorFields(error)); }
     });
   }
 
   record(type, message, invoiceId = null, actor = null) {
     this.history.unshift({
       tipo: type, mensaje: message, facturaId: invoiceId,
-      usuario: actor?.usuario ?? null, ip: actor?.ip ?? null, fecha: new Date().toISOString(),
+      usuarioId: actor?.id ?? null, usuario: actor?.usuario ?? null, ip: null,
+      requestId: getRequestId() ?? null, fecha: new Date().toISOString(),
     });
     this.history.length = Math.min(this.history.length, 100);
   }
 
   publish(event, payload, actor = null) {
-    console.log(`[OBSERVER] ${event} factura ${payload.facturaId}`);
     this.emitter.emit(event, payload, actor);
   }
 

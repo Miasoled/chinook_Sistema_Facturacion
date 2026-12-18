@@ -1,0 +1,54 @@
+{
+  "info": {
+    "name": "Chinook Authentication and Authorization",
+    "description": "Local, OAuth-backed session, and protected API checks. The browser-based OAuth authorization redirects must be completed in a browser.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "token", "value": "" },
+    { "key": "consultantToken", "value": "" },
+    { "key": "modifiedToken", "value": "" },
+    { "key": "expiredToken", "value": "" },
+    { "key": "auth0AccessToken", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health and readiness",
+      "item": [
+        { "name": "Health", "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('health returns 200', () => pm.response.to.have.status(200));"] } }] },
+        { "name": "Database readiness", "request": { "method": "GET", "url": "{{baseUrl}}/api/ready" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('readiness returns 200 when PostgreSQL is available', () => pm.response.to.have.status(200));"] } }] }
+      ]
+    },
+    {
+      "name": "Local authentication",
+      "item": [
+        { "name": "ADMIN login", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{adminUsername}}\",\n  \"password\": \"{{adminPassword}}\"\n}" }, "url": "{{baseUrl}}/api/auth/login" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('ADMIN login succeeds', () => pm.response.to.have.status(200));", "const data = pm.response.json();", "pm.collectionVariables.set('token', data.token);", "pm.test('response contains an application token and role', () => { pm.expect(data.token).to.be.a('string'); pm.expect(data.user.role).to.eql('ADMIN'); });"] } }] },
+        { "name": "CONSULTOR login", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"username\": \"{{consultantUsername}}\",\n  \"password\": \"{{consultantPassword}}\"\n}" }, "url": "{{baseUrl}}/api/auth/login" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('CONSULTOR login succeeds', () => pm.response.to.have.status(200));", "const data = pm.response.json();", "pm.collectionVariables.set('consultantToken', data.token);", "pm.test('role is CONSULTOR', () => pm.expect(data.user.role).to.eql('CONSULTOR'));" ] } }] }
+      ]
+    },
+    {
+      "name": "Protected resources",
+      "item": [
+        { "name": "Authenticated profile", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/auth/me" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('profile returns 200', () => pm.response.to.have.status(200));"] } }] },
+        { "name": "Invoices", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/facturas" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('invoices are protected and accessible to ADMIN', () => pm.response.to.have.status(200));"] } }] },
+        { "name": "Customers", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/clientes" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('customers are protected and accessible to ADMIN', () => pm.response.to.have.status(200));"] } }] },
+        { "name": "Audit as ADMIN", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/auditoria" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('ADMIN can read audit', () => pm.response.to.have.status(200));"] } }] },
+        { "name": "Audit as CONSULTOR", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{consultantToken}}" }], "url": "{{baseUrl}}/api/auditoria" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('CONSULTOR audit access is forbidden', () => pm.response.to.have.status(403));"] } }] },
+        { "name": "Missing token", "request": { "method": "GET", "url": "{{baseUrl}}/api/facturas" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('anonymous request returns 401', () => pm.response.to.have.status(401));"] } }] },
+        { "name": "Invalid token", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer invalid.signature.token" }], "url": "{{baseUrl}}/api/facturas" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('invalid token returns 401', () => pm.response.to.have.status(401));"] } }] },
+        { "name": "Modified token", "event": [{ "listen": "prerequest", "script": { "exec": ["const t = pm.collectionVariables.get('token') || '';", "const p = t.split('.');", "if (p.length === 3) { p[1] = 'eyJzdWIiOiI5OTk5In0'; pm.collectionVariables.set('modifiedToken', p.join('.')); }"] } }, { "listen": "test", "script": { "exec": ["pm.test('modified token returns 401', () => pm.response.to.have.status(401));"] } }], "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{modifiedToken}}" }], "url": "{{baseUrl}}/api/facturas" } },
+        { "name": "Expired token", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{expiredToken}}" }], "url": "{{baseUrl}}/api/facturas" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('expired token returns 401', () => pm.response.to.have.status(401));"] } }] },
+        { "name": "Auth0 API access token", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{auth0AccessToken}}" }], "url": "{{baseUrl}}/api/facturas" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('enrolled Auth0 user with read:chinook can read invoices', () => pm.response.to.have.status(200));"] } }] },
+        { "name": "Auth0 wrong audience", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{auth0IdToken}}" }], "url": "{{baseUrl}}/api/facturas" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('API rejects the client-audience ID token', () => pm.response.to.have.status(401));"] } }] }
+      ]
+    },
+    {
+      "name": "Logout and replay",
+      "item": [
+        { "name": "Logout ADMIN", "request": { "method": "POST", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/auth/logout" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('logout returns 204', () => pm.response.to.have.status(204));"] } }] },
+        { "name": "Access after logout", "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }], "url": "{{baseUrl}}/api/facturas" }, "event": [{ "listen": "test", "script": { "exec": ["pm.test('revoked token cannot be replayed', () => pm.response.to.have.status(401));"] } }] }
+      ]
+    }
+  ]
+}
